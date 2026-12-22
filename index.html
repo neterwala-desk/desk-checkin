@@ -3,6 +3,7 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Neterwala Office Desk Check-In</title>
+  <script src="https://res.cdn.office.net/teams-js/2.22.0/js/MicrosoftTeams.min.js"></script>
   <style>
     html, body {
       margin: 0;
@@ -11,6 +12,7 @@
       height: 100%;
       overflow: hidden;
       background: #cfd4dc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     iframe {
       position: fixed;
@@ -21,9 +23,95 @@
       border: none;
       display: block;
     }
+    #bootLoader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #334155;
+      font-size: 14px;
+      font-weight: 600;
+      background: #cfd4dc;
+      z-index: 10;
+    }
   </style>
 </head>
 <body>
-  <iframe src="https://script.google.com/macros/s/AKfycbyIalVp2fw-l7ji3TnbQiMXyEoMgb6ugrxzHo8NqdnT9mgHvw7j22XPv8YjOKO4cO-k/exec" allow="clipboard-read; clipboard-write"></iframe>
+  <div id="bootLoader">Opening Neterwala Desk Check-In...</div>
+  <iframe id="appFrame" allow="clipboard-read; clipboard-write"></iframe>
+
+  <script>
+    (function () {
+      const GAS_BASE_URL = "https://script.google.com/macros/s/AKfycbyIalVp2fw-l7ji3TnbQiMXyEoMgb6ugrxzHo8NqdnT9mgHvw7j22XPv8YjOKO4cO-k/exec";
+      const STORAGE_KEY = "ngc_wrapper_user_email";
+      const frame = document.getElementById("appFrame");
+      const loader = document.getElementById("bootLoader");
+      let frameLoaded = false;
+
+      function loadIframe(email) {
+        if (frameLoaded) return;
+        frameLoaded = true;
+
+        const cleanEmail = String(email || "").trim().toLowerCase();
+        if (cleanEmail && cleanEmail.includes("@") && !cleanEmail.includes("{")) {
+          try { localStorage.setItem(STORAGE_KEY, cleanEmail); } catch (e) {}
+          frame.src = GAS_BASE_URL + "?email=" + encodeURIComponent(cleanEmail);
+        } else {
+          frame.src = GAS_BASE_URL;
+        }
+
+        frame.onload = function () {
+          if (loader) loader.style.display = "none";
+        };
+        setTimeout(function () {
+          if (loader) loader.style.display = "none";
+        }, 3000);
+      }
+
+      // 1. Check if ?email= was passed in the URL (e.g. from Teams manifest)
+      const params = new URLSearchParams(window.location.search);
+      const urlEmail = params.get("email") || "";
+      if (urlEmail && urlEmail.includes("@") && !urlEmail.includes("{")) {
+        loadIframe(urlEmail);
+        return;
+      }
+
+      // 2. Ask Microsoft Teams / Outlook for the signed-in user's email
+      if (typeof microsoftTeams !== "undefined") {
+        const fallbackTimer = setTimeout(function () {
+          let cachedEmail = "";
+          try { cachedEmail = localStorage.getItem(STORAGE_KEY) || ""; } catch (e) {}
+          loadIframe(cachedEmail);
+        }, 2500);
+
+        microsoftTeams.app.initialize()
+          .then(function () { return microsoftTeams.app.getContext(); })
+          .then(function (ctx) {
+            clearTimeout(fallbackTimer);
+            const email = (ctx && ctx.user && (ctx.user.userPrincipalName || ctx.user.loginHint))
+              ? String(ctx.user.userPrincipalName || ctx.user.loginHint).trim().toLowerCase()
+              : "";
+            if (email && email.includes("@")) {
+              loadIframe(email);
+            } else {
+              let cachedEmail = "";
+              try { cachedEmail = localStorage.getItem(STORAGE_KEY) || ""; } catch (e) {}
+              loadIframe(cachedEmail);
+            }
+          })
+          .catch(function () {
+            clearTimeout(fallbackTimer);
+            let cachedEmail = "";
+            try { cachedEmail = localStorage.getItem(STORAGE_KEY) || ""; } catch (e) {}
+            loadIframe(cachedEmail);
+          });
+      } else {
+        let cachedEmail = "";
+        try { cachedEmail = localStorage.getItem(STORAGE_KEY) || ""; } catch (e) {}
+        loadIframe(cachedEmail);
+      }
+    })();
+  </script>
 </body>
 </html>
